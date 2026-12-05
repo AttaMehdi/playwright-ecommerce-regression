@@ -1,35 +1,33 @@
-// Flow 3: Cart — add and remove items, badge count and cart contents stay in sync
-const { test, expect } = require('@playwright/test');
-const { login } = require('./helpers');
+// Flow 3: Cart — add and remove items, every line total = price x quantity
+const { test, expect, toPrice, addFromList } = require('./helpers');
 
 test.describe('Flow 3: Cart', () => {
-  test.beforeEach(async ({ page }) => {
-    await login(page);
+  test('two products in the cart, each line total is correct', async ({ page }) => {
+    await page.goto('/products');
+    await addFromList(page, 1);
+    await addFromList(page, 2);
+    await page.goto('/view_cart');
+
+    const rows = page.locator('#cart_info_table tbody tr');
+    await expect(rows).toHaveCount(2);
+    for (let i = 0; i < 2; i++) {
+      const r = rows.nth(i);
+      const price = toPrice(await r.locator('.cart_price').innerText());
+      const qty = Number(await r.locator('.cart_quantity').innerText());
+      expect(toPrice(await r.locator('.cart_total').innerText())).toBe(price * qty);
+    }
   });
 
-  test('adding two items updates the badge and the cart page', async ({ page }) => {
-    await page.getByTestId('add-to-cart-sauce-labs-backpack').click();
-    await page.getByTestId('add-to-cart-sauce-labs-bike-light').click();
-    await expect(page.getByTestId('shopping-cart-badge')).toHaveText('2');
+  test('removing items updates the cart until it is empty', async ({ page }) => {
+    await page.goto('/products');
+    await addFromList(page, 1);
+    await addFromList(page, 2);
+    await page.goto('/view_cart');
 
-    await page.getByTestId('shopping-cart-link').click();
-    await expect(page.getByTestId('inventory-item')).toHaveCount(2);
-    await expect(page.getByTestId('inventory-item-name')).toContainText([
-      'Sauce Labs Backpack',
-      'Sauce Labs Bike Light',
-    ]);
-  });
-
-  test('removing an item updates the badge, and the badge disappears at zero', async ({ page }) => {
-    await page.getByTestId('add-to-cart-sauce-labs-backpack').click();
-    await expect(page.getByTestId('shopping-cart-badge')).toHaveText('1');
-    await page.getByTestId('remove-sauce-labs-backpack').click();
-    await expect(page.getByTestId('shopping-cart-badge')).toHaveCount(0);
-  });
-
-  test('cart keeps its items after a page reload', async ({ page }) => {
-    await page.getByTestId('add-to-cart-sauce-labs-onesie').click();
-    await page.reload();
-    await expect(page.getByTestId('shopping-cart-badge')).toHaveText('1');
+    const rows = page.locator('#cart_info_table tbody tr');
+    await rows.first().locator('.cart_quantity_delete').click();
+    await expect(rows).toHaveCount(1);
+    await rows.first().locator('.cart_quantity_delete').click();
+    await expect(page.locator('#empty_cart')).toBeVisible();
   });
 });
